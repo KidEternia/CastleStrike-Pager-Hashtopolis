@@ -24,7 +24,7 @@ printf 'WPA*02*not-a-real-handshake\n' > "$TMP/test.22000"
 cat > "$TMP/bin/curl" <<'FAKECURL'
 #!/usr/bin/env bash
 set -euo pipefail
-out="" method="" url="" input=""
+out="" method="GET" url="" input=""
 while (($#)); do
   case "$1" in
     -o) out="$2"; shift 2;;
