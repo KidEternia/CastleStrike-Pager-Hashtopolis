@@ -40,12 +40,15 @@ log_event "CONFIG: using ${CONFIG_FILE}"
 # SHA-256 and path are recorded; no secrets, credential material, or packet data
 # are copied into the manifest. Never auto-submit arbitrary BSSIDs to Hashtopolis.
 EVIDENCE_MANIFEST="$LOG_DIR/handshake-evidence.tsv"
+# On Pager firmware /root may resolve to /mmc/root. Compare canonical paths.
+HANDSHAKE_ROOT="$(readlink -f /root/loot/handshakes 2>/dev/null)"
+[ -n "$HANDSHAKE_ROOT" ] || HANDSHAKE_ROOT="/root/loot/handshakes"
 record_evidence() {
   local kind="$1" original="$2" resolved digest
   [ -n "$original" ] || return 0
   resolved="$(readlink -f "$original" 2>/dev/null)" || resolved=""
   case "$resolved" in
-    /root/loot/handshakes/*) ;;
+    "$HANDSHAKE_ROOT"/*) ;;
     *) log_event "EVIDENCE: $kind event path not within handshake loot directory; skipped"; return 0 ;;
   esac
   [ -f "$resolved" ] && [ -s "$resolved" ] || {
