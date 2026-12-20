@@ -35,6 +35,40 @@ notify_success() {
 fail() { notify_error "$*"; exit 1; }
 log_event "INVOKED: handshake_captured payload started (script_dir=$SCRIPT_DIR)"
 log_event "CONFIG: using ${CONFIG_FILE}"
+# Stage 1: Record every Pager handshake event, regardless of upload scope.
+# Original capture files remain under /root/loot/handshakes (no moves/deletions).
+# SHA-256 and path are recorded; no secrets, credential material, or packet data
+# are copied into the manifest. Never auto-submit arbitrary BSSIDs to Hashtopolis.
+EVIDENCE_MANIFEST="$LOG_DIR/handshake-evidence.tsv"
+record_evidence() {
+  local kind="$1" original="$2" resolved digest
+  [ -n "$original" ] || return 0
+  resolved="$(readlink -f "$original" 2>/dev/null)" || resolved=""
+  case "$resolved" in
+    /root/loot/handshakes/*) ;;
+    *) log_event "EVIDENCE: $kind event path not within handshake loot directory; skipped"; return 0 ;;
+  esac
+  [ -f "$resolved" ] && [ -s "$resolved" ] || {
+    log_event "EVIDENCE: $kind file missing/empty"
+    return 0
+  }
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    log_event "EVIDENCE: sha256sum unavailable; $kind not recorded"
+    return 0
+  fi
+  digest="$(sha256sum "$resolved" 2>/dev/null)" || {
+    log_event "EVIDENCE: $kind checksum failed"
+    return 0
+  }
+  digest="${digest%% *}"
+  # Keep a simple tab-separated manifest; file paths under the Pager's loot
+  # directory are firmware-produced. Strip record delimiters defensively.
+  resolved="$(printf '%s' "$resolved" | tr '\t\r\n' '___')"
+  printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$kind" "$digest" "$resolved" >> "$EVIDENCE_MANIFEST"
+  log_event "EVIDENCE: $kind SHA-256 $digest recorded"
+}
+record_evidence "pcap" "${_ALERT_HANDSHAKE_PCAP_PATH:-}"
+record_evidence "22000" "${_ALERT_HANDSHAKE_HASHCAT_PATH:-}"
 
 [ -f "$CONFIG_FILE" ] || fail "Missing config.sh"
 # shellcheck source=config.sh
@@ -52,18 +86,18 @@ if [ "${REQUIRE_HTTPS:-true}" = true ]; then
   case "$HASHTOPOLIS_API_URL" in https://*) ;; *) fail "HTTPS required; use a VPN/TLS endpoint" ;; esac
 fi
 
-# An automatically triggered RF capture must only be processed for approved lab BSSIDs.
+# Stage 2: Automatic hashlist submission and password-auditing tasks remain\n# restricted to explicitly authorized BSSIDs. Evidence logging above never\n# depends on this allowlist.
 AP_MAC="${_ALERT_HANDSHAKE_AP_MAC_ADDRESS:-}"
 AP_MAC="$(printf '%s' "$AP_MAC" | tr '[:upper:]' '[:lower:]')"
-[ -n "$AP_MAC" ] || fail "Handshake event has no AP MAC"
-[ -n "${AUTHORIZED_BSSIDS:-}" ] || fail "Configure AUTHORIZED_BSSIDS for authorized test APs"
+[ -n "$AP_MAC" ] || fail "No AP MAC supplied: event documented; no Hashtopolis submission"
+[ -n "${AUTHORIZED_BSSIDS:-}" ] || fail "No authorized upload BSSIDs configured: evidence retained locally"
 allowed=false
 IFS=',' read -ra ADDRESSES <<< "$AUTHORIZED_BSSIDS"
 for candidate in "${ADDRESSES[@]}"; do
   candidate="$(printf '%s' "$candidate" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
   if [ "$candidate" = "$AP_MAC" ]; then allowed=true; break; fi
 done
-[ "$allowed" = true ] || fail "Capture outside approved lab scope; skipped"
+[ "$allowed" = true ] || fail "Evidence retained locally; Hashtopolis submission skipped (BSSID not authorized)"
 
 HASHFILE="${_ALERT_HANDSHAKE_HASHCAT_PATH:-}"
 [ -f "$HASHFILE" ] && [ -s "$HASHFILE" ] || fail "Handshake .22000 file missing or empty"
