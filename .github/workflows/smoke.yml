@@ -1,0 +1,16 @@
+name: Pager payload offline tests
+on:
+  push:
+    branches:
+      - feature/hashtopolis-v2-compat
+  pull_request:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Bash syntax and simulated Pager API requests
+        run: bash tests/smoke.sh
