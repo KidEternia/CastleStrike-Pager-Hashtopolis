@@ -91,7 +91,9 @@ HASHLIST_ID="$(jq -r '.data.id // empty' "$tmpdir/response")"
 # Read the preconfigured task; copy its supported fields to the API v2 task model.
 request GET "/ui/pretasks/$PRETASK_ID" || fail "Hashlist $HASHLIST_ID saved; cannot read pretask"
 cp "$tmpdir/response" "$tmpdir/pretask.json"
-jq -n --slurpfile p "$tmpdir/pretask.json" \
+request GET "/ui/pretasks/$PRETASK_ID/pretaskFiles" || fail "Hashlist $HASHLIST_ID saved; cannot read pretask files"
+cp "$tmpdir/response" "$tmpdir/pretask_files.json"
+jq -n --slurpfile p "$tmpdir/pretask.json" --slurpfile f "$tmpdir/pretask_files.json" \
   --arg name "$NAME" --argjson hashlist "$HASHLIST_ID" \
   --argjson binary "$CRACKER_BINARY_ID" '
   ($p[0].data.attributes) as $t |
