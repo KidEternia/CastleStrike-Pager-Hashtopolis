@@ -47,8 +47,8 @@ for var in PRETASK_ID CRACKER_BINARY_ID ACCESS_GROUP_ID; do
   [[ "$value" =~ ^[0-9]+$ ]] || fail "$var must be a numeric ID"
 done
 
-# No secrets appear on the command line or in log output except the API URL.
-# Body and responses are temporary private files.
+# Restrict local process access: bearer authorization headers can be visible in
+# process listings on some platforms. Body and responses are private temp files.
 tmpdir="$(mktemp -d)" || fail "Cannot create temp directory"
 chmod 700 "$tmpdir"
 trap 'rm -rf "$tmpdir"' EXIT
