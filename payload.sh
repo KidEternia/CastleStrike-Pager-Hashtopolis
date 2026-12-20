@@ -101,8 +101,8 @@ jq -n --slurpfile p "$tmpdir/pretask.json" \
     useNewBench:($t.useNewBench // true),
     isCpuTask:($t.isCpuTask // false),isSmall:($t.isSmall // false),
     priority:($t.priority // 100),maxAgents:($t.maxAgents // 0),
-    files:[],notes:"Auto-created by CastleStrike Pager",
-    preprocessorId:0,preprocessorCommand:"",
+    files:([$f[0].data[]?.id | tonumber]),notes:"Auto-created by CastleStrike Pager",
+    preprocessorId:0,usePreprocessor:false,preprocessorCommand:"",
     skipKeyspace:0,staticChunks:0,chunkSize:0,forcePipe:false,isArchived:false
   }}}' > "$tmpdir/task.json" || fail "Failed to prepare task from pretask"
 request POST "/ui/tasks" "$tmpdir/task.json" || fail "Hashlist $HASHLIST_ID uploaded, but task creation failed (check pretask files/config)"
