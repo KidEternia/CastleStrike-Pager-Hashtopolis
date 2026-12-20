@@ -65,5 +65,5 @@ if bash "$TMP/pager/payload.sh" >"$TMP/disallowed.log" 2>&1; then
   echo "Unauthorized capture was accepted" >&2
   exit 1
 fi
-grep -q "outside approved lab scope" "$TMP/disallowed.log"
+grep -q "Hashtopolis submission skipped (BSSID not authorized)" "$TMP/disallowed.log"
 echo "Offline shell and API-mock tests passed"
