@@ -5,6 +5,12 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.sh"
+# Pager alert runtime may stage/copy payload.sh without adjacent config.sh.
+# Fall back only to this fixed private installation location, not the CWD.
+PERSISTENT_CONFIG="/root/payloads/alerts/handshake_captured/castlestrike_hashtopolis/config.sh"
+if [ ! -f "$CONFIG_FILE" ] && [ -f "$PERSISTENT_CONFIG" ]; then
+  CONFIG_FILE="$PERSISTENT_CONFIG"
+fi
 
 # Keep diagnostics even when the Pager alert UI discards stdout/stderr.
 LOG_DIR="/root/loot/castlestrike"
@@ -27,7 +33,8 @@ notify_success() {
   if command -v ALERT >/dev/null 2>&1; then ALERT "Hashtopolis: $*"; else printf 'Hashtopolis: %s\n' "$*"; fi
 }
 fail() { notify_error "$*"; exit 1; }
-log_event "INVOKED: handshake_captured payload started"
+log_event "INVOKED: handshake_captured payload started (script_dir=$SCRIPT_DIR)"
+log_event "CONFIG: using ${CONFIG_FILE}"
 
 [ -f "$CONFIG_FILE" ] || fail "Missing config.sh"
 # shellcheck source=config.sh
