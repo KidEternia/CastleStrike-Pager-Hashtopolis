@@ -6,9 +6,28 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.sh"
 
-notify_error() { if command -v ERROR_DIALOG >/dev/null 2>&1; then ERROR_DIALOG "Hashtopolis: $*"; else printf 'Hashtopolis error: %s\n' "$*" >&2; fi; }
-notify_success() { if command -v ALERT >/dev/null 2>&1; then ALERT "Hashtopolis: $*"; else printf 'Hashtopolis: %s\n' "$*"; fi; }
+# Keep diagnostics even when the Pager alert UI discards stdout/stderr.
+LOG_DIR="/root/loot/castlestrike"
+LOG_FILE="$LOG_DIR/hashtopolis-upload.log"
+umask 077
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+log_event() {
+  local message="$*"
+  # Never include credentials, raw hashes or capture contents in logs.
+  if [ -d "$LOG_DIR" ]; then
+    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$message" >> "$LOG_FILE" 2>/dev/null || true
+  fi
+}
+notify_error() {
+  log_event "ERROR: $*"
+  if command -v ERROR_DIALOG >/dev/null 2>&1; then ERROR_DIALOG "Hashtopolis: $*"; else printf 'Hashtopolis error: %s\n' "$*" >&2; fi
+}
+notify_success() {
+  log_event "SUCCESS: $*"
+  if command -v ALERT >/dev/null 2>&1; then ALERT "Hashtopolis: $*"; else printf 'Hashtopolis: %s\n' "$*"; fi
+}
 fail() { notify_error "$*"; exit 1; }
+log_event "INVOKED: handshake_captured payload started"
 
 [ -f "$CONFIG_FILE" ] || fail "Missing config.sh"
 # shellcheck source=config.sh
@@ -64,7 +83,13 @@ request() {
       -H "Authorization: Bearer $HASHTOPOLIS_TOKEN" \
       -o "$tmpdir/response" -w '%{http_code}' "$HASHTOPOLIS_API_URL$endpoint")" || return 1
   fi
-  [[ "$status" =~ ^2[0-9][0-9]$ ]] || { printf 'HTTP %s: %s\n' "$status" "$(jq -r '.errors[0].title // .message // "request rejected"' "$tmpdir/response" 2>/dev/null)" >&2; return 1; }
+  log_event "API: $method $endpoint HTTP $status"
+  if ! [[ "$status" =~ ^2[0-9][0-9]$ ]]; then
+    local problem
+    problem="$(jq -r '.title // .errors[0].title // .message // "request rejected"' "$tmpdir/response" 2>/dev/null | head -c 200)"
+    log_event "API failure: $problem"
+    return 1
+  fi
   jq -e . "$tmpdir/response" >/dev/null 2>&1
 }
 
